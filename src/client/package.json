@@ -1,1 +1,5 @@
-{ "name": "carpe-diem-ui", "private": true, "type": "module" }
+{
+  "name": "carpe-diem-ui",
+  "private": true,
+  "type": "module"
+}

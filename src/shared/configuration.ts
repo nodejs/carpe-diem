@@ -1,26 +1,17 @@
-import { createSigner, createVerifier } from 'fast-jwt'
 import { parse } from 'yaml'
-import type { Group, User } from '../shared/models.ts'
-import { weekdays } from '../shared/models.ts'
+import type { Group, User } from './models.ts'
+import { weekdays } from './models.ts'
 
 export interface Config {
   baseUrl: string
   recurringDay: string
   users: User[]
   groups: Group[]
+  repository: string
+  dataBranch: string
 }
 
-export type Audience = 'login' | 'session'
-
-function signingKey (secret: string) {
-  if (!secret?.trim()) {
-    throw new Error('JWT_SECRET_KEY is required.')
-  }
-
-  return secret
-}
-
-function isMapping (value: unknown): value is Record<string, unknown> {
+export function isMapping (value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -36,6 +27,12 @@ export function readConfig (text: string): Config {
   if (typeof data.baseUrl !== 'string') {
     throw new Error('Set baseUrl in config.yml.')
   }
+  if (typeof data.repository !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(data.repository)) {
+    throw new Error('Set repository to owner/repository in config.yml.')
+  }
+  if (typeof data.dataBranch !== 'string' || !/^[\w.-]+$/.test(data.dataBranch)) {
+    throw new Error('Set dataBranch to a branch name without slashes.')
+  }
 
   // Count a participant only once when they belong to several groups.
   const users = new Map<string, User>()
@@ -47,7 +44,11 @@ export function readConfig (text: string): Config {
 
     const memberIds = new Set<string>()
     for (const [name, email] of Object.entries(entries)) {
-      if (!name.trim() || typeof email !== 'string' || (email !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      if (
+        !/^[\w-]+$/.test(name) ||
+        typeof email !== 'string' ||
+        (email !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      ) {
         throw new Error(`Invalid user or email in ${group}.`)
       }
 
@@ -62,33 +63,17 @@ export function readConfig (text: string): Config {
     throw new Error('Configure at least one user.')
   }
 
-  return { baseUrl: data.baseUrl, recurringDay: data.recurringDay, users: [...users.values()], groups }
-}
-
-export async function signToken (memberId: string, audience: Audience, secret: string) {
-  const sign = createSigner({
-    key: signingKey(secret),
-    algorithm: 'HS256',
-    aud: audience,
-    expiresIn: audience === 'login' ? '10m' : '24h'
-  })
-
-  return sign({ sub: memberId })
-}
-
-export async function verifyToken (token: string, audience: Audience, secret: string) {
-  // Restrict both the signing algorithm and the credential's intended use.
-  const verify = createVerifier({
-    key: signingKey(secret),
-    algorithms: ['HS256'],
-    allowedAud: audience,
-    requiredClaims: ['sub', 'exp', 'aud']
-  })
-
-  const payload = verify(token)
-  if (typeof payload.sub !== 'string' || !payload.sub) {
-    throw new Error('Invalid token subject.')
+  const names = new Set([...users.values()].map(user => user.name.toLowerCase()))
+  if (names.size !== users.size) {
+    throw new Error('Member names must be unique, ignoring case.')
   }
 
-  return payload.sub
+  return {
+    baseUrl: data.baseUrl,
+    recurringDay: data.recurringDay,
+    users: [...users.values()],
+    groups,
+    repository: data.repository,
+    dataBranch: data.dataBranch
+  }
 }

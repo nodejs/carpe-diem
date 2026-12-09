@@ -4,7 +4,9 @@ import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { parseArgs } from 'node:util'
 import open from 'open'
-import { readConfig, signToken } from '../server/configuration.ts'
+import { importPKCS8, SignJWT } from 'jose'
+import { readConfig } from './configuration.ts'
+import { tokenAudience, tokenIssuer, verifyToken } from './token.ts'
 
 try {
   const args = process.argv.slice(2)
@@ -13,12 +15,13 @@ try {
     allowPositionals: true,
     options: {
       open: { type: 'boolean' },
-      'base-url': { type: 'string' }
+      'base-url': { type: 'string' },
+      'expires-in': { type: 'string', default: '30d' }
     }
   })
   let username = positionals[0]
   if (positionals.length > 1 || (args.length > 0 && !username)) {
-    throw new Error('Usage: pnpm run login [--open] [--base-url <url>] <username>')
+    throw new Error('Usage: pnpm run login [--open] [--base-url <url>] [--expires-in <duration>] <username>')
   }
 
   const config = readConfig(await readFile(new URL('../../config.yml', import.meta.url), 'utf8'))
@@ -42,7 +45,7 @@ try {
     }
   }
 
-  // Resolve the username against the same roster bundled into the Worker.
+  // Resolve the username against the same roster bundled into the frontend.
   if (!username) {
     throw new Error('A username is required.')
   }
@@ -53,19 +56,38 @@ try {
   }
 
   // Permit plain HTTP only on loopback origins used for local development.
-  const url = new URL('/login', baseUrl)
+  const hasProtocol = baseUrl.includes('://')
+  const url = new URL(hasProtocol ? baseUrl : `https://${baseUrl}`)
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (!hasProtocol && local) {
+    url.protocol = 'http:'
+  }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
     throw new Error('The base URL must use HTTPS unless it points to localhost.')
   }
 
-  const secret = process.env.JWT_SECRET_KEY
-  if (!secret?.trim()) {
-    throw new Error('JWT_SECRET_KEY is required.')
+  const privateKey = process.env.JWT_PRIVATE_KEY
+  if (!privateKey?.trim()) {
+    throw new Error('JWT_PRIVATE_KEY is required. Run pnpm keys to generate a key pair.')
   }
 
-  const token = await signToken(matches[0]!.id, 'login', secret)
-  url.searchParams.set('token', token)
+  const key = await importPKCS8(privateKey.replaceAll('\\n', '\n'), 'ES256')
+  const token = await new SignJWT({})
+    .setProtectedHeader({ alg: 'ES256', typ: 'JWT' })
+    .setSubject(matches[0]!.id)
+    .setIssuer(tokenIssuer)
+    .setAudience(tokenAudience)
+    .setIssuedAt()
+    .setExpirationTime(values['expires-in']!)
+    .sign(key)
+
+  // Catch mismatched shared keys before handing out unusable links.
+  await verifyToken(token, await readFile(new URL('./public-key.pem', import.meta.url), 'utf8'))
+  if (!url.pathname.endsWith('/')) {
+    url.pathname += '/'
+  }
+  url.search = ''
+  url.hash = new URLSearchParams({ token }).toString()
   console.log(`Magic link: ${url.href}`)
 
   if (shouldOpen) {

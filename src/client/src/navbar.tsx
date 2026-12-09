@@ -12,14 +12,14 @@ export function Navbar ({ path, memberName, onNavigate, onLogout }: NavbarProps)
   function follow (event: MouseEvent<HTMLAnchorElement>) {
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault()
-      onNavigate(event.currentTarget.pathname)
+      onNavigate(event.currentTarget.hash.slice(1))
     }
   }
 
   function linkProps (href: string) {
     const active = path === href
     return {
-      href,
+      href: `#${href}`,
       role: 'link',
       kind: active ? 'primary' : 'neutral',
       'aria-current': active ? 'page' : undefined,

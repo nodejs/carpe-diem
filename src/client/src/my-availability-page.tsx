@@ -1,13 +1,14 @@
 import Select from '#ui/Common/Select'
+import type { ReactNode } from 'react'
 import type { Member, Vote } from '../../shared/models.ts'
-import { controls, grid, heading, rating, subheading } from './styling.tsx'
+import { controls, grid, rating, subheading } from './styling.tsx'
 import { TimeZonePicker } from './timezone-picker.tsx'
 
 const labels = ['Impossible', 'Bad', 'Inconvenient', 'Tolerable', 'Good', 'Perfect']
 const votes = [
-  ...labels.map((label, i) => ({ value: String(i), label: `${i} · ${label}` })),
-  { value: '?', label: '? · Unknown' },
-  { value: 'empty', label: '— · No response' }
+  ...labels.map((label, i) => ({ value: String(i + 2), label: `${i} · ${label}` })),
+  { value: '1', label: '? · Unknown' },
+  { value: '0', label: '— · No response' }
 ]
 
 function hourLabel (hour: number) {
@@ -18,11 +19,12 @@ interface MyAvailabilityProps {
   recurringDay: string
   member: Member
   onChange: (member: Member) => void
+  actions: ReactNode
 }
 
-export function MyAvailabilityPage ({ recurringDay, member, onChange }: MyAvailabilityProps) {
+export function MyAvailabilityPage ({ recurringDay, member, onChange, actions }: MyAvailabilityProps) {
   function changeVote (hour: number, value: string) {
-    const vote: Vote = value === 'empty' ? null : value === '?' ? '?' : Number(value)
+    const vote = Number(value) as Vote
     onChange({ ...member, hours: member.hours.map((old, i) => (i === hour ? vote : old)) })
   }
 
@@ -37,9 +39,12 @@ export function MyAvailabilityPage ({ recurringDay, member, onChange }: MyAvaila
 
   return (
     <article>
-      <h2 className={heading}>
-        {member.name} availability for {recurringDay}
-      </h2>
+      <div className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-semibold">
+          {member.name} availability for {recurringDay}
+        </h2>
+        {actions}
+      </div>
       <h3 className="text-sm text-neutral-800">Last updated: {lastUpdate}</h3>
 
       <section className={controls}>
@@ -68,7 +73,7 @@ export function MyAvailabilityPage ({ recurringDay, member, onChange }: MyAvaila
               dropdownClassName="w-(--radix-select-trigger-width) max-w-full max-h-(--radix-select-content-available-height)! overscroll-contain [&_[role=option]]:font-normal!"
               ariaLabel={`Availability at ${hourLabel(hour)}`}
               values={votes}
-              value={String(vote ?? 'empty')}
+              value={String(vote)}
               onChange={value => changeVote(hour, value)}
             />
           </div>
@@ -87,12 +92,12 @@ export function MyAvailabilityPage ({ recurringDay, member, onChange }: MyAvaila
           className={`${grid} mt-4 list-none px-0! [&>li]:mt-0! [&>li]:list-none [&>li]:rounded-md [&>li]:px-3 [&>li]:py-1 [&>li]:text-sm`}
         >
           {labels.map((text, i) => (
-            <li key={text} className={rating(i)}>
+            <li key={text} className={rating((i + 2) as Vote)}>
               {i} · {text}
             </li>
           ))}
-          <li className={rating('?')}>? · Unknown</li>
-          <li className={rating(null)}>— · No response</li>
+          <li className={rating(1)}>? · Unknown</li>
+          <li className={rating(0)}>— · No response</li>
         </ul>
       </section>
     </article>

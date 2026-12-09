@@ -45,13 +45,13 @@ export function PreferenceDetails ({ groups, members, slots, date }: PreferenceD
                         </small>
                       </th>
                       {slots.map(slot => {
-                        const vote = slot.votes[index]
+                        const vote = slot.votes[index] ?? 0
                         return (
                           <td key={slot.start}>
                             <span
-                              className={`inline-block min-w-8 rounded-md px-2 py-1 font-(family-name:--font-ibm-plex-mono) ${rating(vote ?? null)}`}
+                              className={`inline-block min-w-8 rounded-md px-2 py-1 font-(family-name:--font-ibm-plex-mono) ${rating(vote)}`}
                             >
-                              {vote ?? '—'}
+                              {vote >= 2 ? vote - 2 : vote === 1 ? '?' : '—'}
                             </span>
                           </td>
                         )

@@ -1,5 +1,7 @@
 # Meeting dates are identified in UTC, as in the TSC worksheet.
 baseUrl: https://foo.bar
+repository: nodejs/carpe-diem
+dataBranch: data
 recurringDay: Wednesday
 groups:
   Voting members:

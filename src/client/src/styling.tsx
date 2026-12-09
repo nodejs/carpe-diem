@@ -21,5 +21,5 @@ const ratings = [
 ]
 
 export function rating (vote: Vote) {
-  return typeof vote === 'number' ? ratings[vote] : vote === '?' ? 'bg-(--color-accent1-200)' : 'bg-neutral-200'
+  return vote >= 2 ? ratings[vote - 2] : vote === 1 ? 'bg-(--color-accent1-200)' : 'bg-neutral-200'
 }

@@ -1,82 +1,122 @@
 import { Activity, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import BaseButton from '#ui/Common/BaseButton'
+import { readAvailability, writeAvailability } from '../../shared/availability.ts'
 import type { Member, PlannerConfig } from '../../shared/models.ts'
+import { authenticate, clearAuthentication } from './auth.ts'
+import { config, loadMembers } from './data.ts'
 import { GroupPlannerPage } from './group-planner-page.tsx'
 import { MyAvailabilityPage } from './my-availability-page.tsx'
 import { Navbar } from './navbar.tsx'
+import { PublishAvailability } from './publish-availability.tsx'
 import '../public/style.css'
 
 const root = createRoot(document.getElementById('app')!)
 
 function signOut () {
+  clearAuthentication()
+  const command = `pnpm login --open --base-url ${window.location.host} <username>`
   root.render(
     <main className="@container mx-auto w-full max-w-[66rem] px-4 py-6">
       <strong className="text-2xl text-(--color-brand-700)">Carpe Diem</strong>
       <h2 className="mt-6 text-2xl font-semibold">You’re signed out</h2>
+      <p>From your local Carpe Diem checkout, generate and open a login link:</p>
+      <pre className="my-4 overflow-x-auto rounded-lg bg-neutral-100 p-4">
+        <code>{command}</code>
+      </pre>
+      <p>
+        Replace <code>{'<username>'}</code> with your username from <code>config.yml</code>. The CLI reads the private
+        signing key from <code>JWT_PRIVATE_KEY</code> in your local <code>.env</code>.
+      </p>
     </main>
   )
 }
 
-async function apiFetch (path: string, options: RequestInit = {}) {
-  const response = await fetch(path, { ...options, credentials: 'same-origin', cache: 'no-store' })
-  if (response.status === 401) {
-    signOut()
-    return
-  }
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`)
-  }
-  return response
-}
-
 function App ({ recurringDay, members: initialMembers, groups, currentMemberId }: PlannerConfig) {
-  const [path, setPath] = useState(() => window.location.pathname)
+  const [path, setPath] = useState(() => window.location.hash.slice(1) || '/')
   const editor = path === '/me'
   const [members, setMembers] = useState(initialMembers)
+  const [publishedMembers, setPublishedMembers] = useState(initialMembers)
   const me = members.find(member => member.id === currentMemberId)!
-  const [saveError, setSaveError] = useState('')
-  const [logoutError, setLogoutError] = useState('')
-  const pending = useRef(Promise.resolve())
+  const publishedMe = publishedMembers.find(member => member.id === currentMemberId)!
+  const draftKey = `carpe-diem.draft:${config.repository}:${config.dataBranch}:${me.id}`
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
   const revision = useRef(0)
-
-  function save (member: Member) {
-    const version = ++revision.current
-    setMembers(current => current.map(entry => (entry.id === currentMemberId ? member : entry)))
-    setSaveError('')
-    // Serialize full snapshots so a slower request cannot overwrite a later edit.
-    pending.current = pending.current
-      .then(async () => {
-        const { zone, hours } = member
-        const result = await apiFetch('/availability', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ zone, hours })
-        })
-        if (!result) {
-          return
-        }
-        const saved: Member = await result.json()
-        if (version === revision.current) {
-          setMembers(current => current.map(entry => (entry.id === currentMemberId ? saved : entry)))
-        }
-      })
-      .catch(() => {
-        if (version === revision.current) {
-          setSaveError('Your changes have not been saved.')
-        }
-      })
-  }
+  const yaml = me.updatedAt ? writeAvailability(me) : ''
+  const dirty = me.zone !== publishedMe.zone || JSON.stringify(me.hours) !== JSON.stringify(publishedMe.hours)
 
   useEffect(() => {
-    const syncPath = () => setPath(window.location.pathname)
-    window.addEventListener('popstate', syncPath)
-    return () => window.removeEventListener('popstate', syncPath)
+    // Restore only the signed-in member's draft; published data remains authoritative for everyone else.
+    try {
+      const saved = localStorage.getItem(draftKey)
+      if (saved) {
+        const draft = readAvailability(saved)
+        if (!publishedMe.updatedAt || draft.updatedAt > publishedMe.updatedAt) {
+          setMembers(current =>
+            current.map(member => (member.id === currentMemberId ? { ...member, ...draft } : member)))
+          setStatus('Local draft restored. Commit it on GitHub to publish your changes.')
+        } else {
+          localStorage.removeItem(draftKey)
+        }
+      }
+    } catch {
+      setError('Could not restore the local draft.')
+    }
+  }, [draftKey, currentMemberId, publishedMe.updatedAt])
+
+  useEffect(() => {
+    const syncPath = () => setPath(window.location.hash.slice(1) || '/')
+    window.addEventListener('hashchange', syncPath)
+    return () => window.removeEventListener('hashchange', syncPath)
   }, [])
 
-  function navigate (to: string) {
-    if (window.location.pathname !== to) {
-      window.history.pushState(null, '', to)
-      setPath(to)
+  function save (member: Member) {
+    revision.current++
+    const updated = { ...member, updatedAt: new Date().toISOString() }
+    setMembers(current => current.map(entry => (entry.id === currentMemberId ? updated : entry)))
+    setError('')
+    setStatus('Draft saved in this browser. Commit it on GitHub to publish your changes.')
+    try {
+      localStorage.setItem(draftKey, writeAvailability(updated))
+    } catch {
+      setError('Could not save your draft locally. Keep this page open until you have copied or submitted the YAML.')
+    }
+  }
+
+  async function refresh () {
+    const version = revision.current
+    setRefreshing(true)
+    setError('')
+    try {
+      if ((await authenticate()) !== currentMemberId) {
+        signOut()
+        return
+      }
+      const latest = await loadMembers()
+      const remoteMe = latest.find(member => member.id === currentMemberId)!
+      const matches = remoteMe.zone === me.zone && JSON.stringify(remoteMe.hours) === JSON.stringify(me.hours)
+      setPublishedMembers(latest)
+      // Keep edits made while the GitHub request was in flight.
+      const changed = revision.current !== version
+      setMembers(current =>
+        latest.map(member =>
+          member.id === currentMemberId && (changed || (dirty && !matches))
+            ? current.find(entry => entry.id === currentMemberId)!
+            : member))
+      if (matches && !changed) {
+        localStorage.removeItem(draftKey)
+      }
+      setStatus(
+        matches && !changed
+          ? 'Your availability matches GitHub.'
+          : 'Reloaded GitHub data. Any unpublished local changes were kept.'
+      )
+    } catch (error) {
+      setError(String(error))
+    } finally {
+      setRefreshing(false)
     }
   }
 
@@ -87,48 +127,68 @@ function App ({ recurringDay, members: initialMembers, groups, currentMemberId }
         <Navbar
           path={path}
           memberName={me.name}
-          onNavigate={navigate}
-          onLogout={() => {
-            apiFetch('/logout', { method: 'POST' })
-              .then(signOut)
-              .catch(() => setLogoutError('Could not log out. Please try again.'))
+          onNavigate={to => {
+            window.location.hash = to
           }}
+          onLogout={signOut}
         />
       </header>
-      {logoutError && <p role="alert">{logoutError}</p>}
-      {saveError && (
-        <p role="alert">
-          {saveError} <button onClick={() => save(me)}>Retry</button>
-        </p>
-      )}
+      {error && <p role="alert">{error}</p>}
+      {status && <p role="status">{status}</p>}
+      <div className="my-4 flex flex-wrap items-center gap-3">
+        <BaseButton kind="neutral" disabled={refreshing} onClick={refresh}>
+          {refreshing ? 'Reloading…' : 'Reload from GitHub'}
+        </BaseButton>
+        {dirty && !editor && <span>Unpublished local changes</span>}
+      </div>
       <Activity mode={editor ? 'hidden' : 'visible'}>
         <GroupPlannerPage recurringDay={recurringDay} members={members} groups={groups} defaultZone={me.zone} />
       </Activity>
-      {editor && <MyAvailabilityPage recurringDay={recurringDay} member={me} onChange={member => save(member)} />}
+      {editor && (
+        <MyAvailabilityPage
+          recurringDay={recurringDay}
+          member={me}
+          onChange={save}
+          actions={
+            <PublishAvailability member={me} yaml={yaml} exists={Boolean(publishedMe.updatedAt)} dirty={dirty} />
+          }
+        />
+      )}
     </main>
   )
 }
 
 async function start () {
-  const loadingTimer = window.setTimeout(() => {
-    root.render(
-      <main role="status" className="grid min-h-dvh place-items-center">
-        Loading ...
-      </main>
-    )
-  }, 2000)
+  root.render(
+    <main role="status" className="grid min-h-dvh place-items-center">
+      Loading ...
+    </main>
+  )
   try {
-    const response = await apiFetch('/config')
-    if (!response) {
+    const currentMemberId = await authenticate()
+    if (!currentMemberId) {
+      signOut()
       return
     }
-    const config: PlannerConfig = await response.json()
-    root.render(<App {...config} />)
+    const members = await loadMembers()
+    root.render(
+      <App
+        recurringDay={config.recurringDay}
+        groups={config.groups}
+        members={members}
+        currentMemberId={currentMemberId}
+      />
+    )
   } catch (error) {
-    root.render(<main role="alert">Could not load planner configuration: {String(error)}</main>)
-  } finally {
-    window.clearTimeout(loadingTimer)
+    root.render(<main role="alert">Could not load planner: {String(error)}</main>)
   }
 }
+
+// A second invite opened in the same tab can change only the fragment, without reloading the document.
+window.addEventListener('hashchange', () => {
+  if (new URLSearchParams(window.location.hash.slice(1)).has('token')) {
+    start().catch(console.error)
+  }
+})
 
 start().catch(console.error)

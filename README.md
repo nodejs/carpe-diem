@@ -1,99 +1,94 @@
 # Carpe Diem
 
-Carpe Diem is a React meeting planner built with Vite. The UI calculates meeting scores in the browser.
-
-The UI runs on Cloudflare Workers Static Assets. A Worker handles authentication and availability. Vite and the official Cloudflare plugin provide local development and production previews.
+Carpe Diem is a static React meeting planner built with Vite. It reads one YAML file per member from a public GitHub repository and calculates meeting scores in the browser. There is no Worker, database or application API.
 
 ## Development
 
 Use Node.js 22.19 or newer and pnpm.
 
-Configure the roster, recurring weekday and production `baseUrl` in `config.yml`.
-Set `JWT_SECRET_KEY` in a root `.env` file. Use a randomly generated secret with at least 32 bytes, and never commit it. The Worker and login CLI must use the same value.
-
 ```sh
 pnpm install
+pnpm keys
 pnpm dev
 ```
 
-Open the local URL printed by Vite (normally `http://localhost:5173`).
-Vite provides live UI updates through HMR. The Cloudflare plugin integrates the local Workers runtime; no separate `wrangler dev` process is needed.
+`pnpm keys` generates an ES256 pair once. It appends `JWT_PRIVATE_KEY` to the root `.env` and writes the public key to `src/shared/public-key.pem`. It refuses to overwrite an existing pair. Commit only the public key; share the private key privately with organizers who need to generate invites. An organizer receiving an existing private key should put it in `.env`, not generate another pair.
 
-Use the root `.env` as the single local configuration file for both the Worker and login CLI. The Cloudflare plugin loads it for the Worker. Load the same file into your shell environment before running the login CLI, which reads `JWT_SECRET_KEY` from its environment.
+The CLI loads the root `.env` automatically. The private key is a quoted PEM string with escaped newlines. Never put it in `VITE_*` variables. The old `JWT_SECRET_KEY` is no longer used.
 
-R2 is emulated locally by the Cloudflare Vite plugin. `pnpm dev` uses a local bucket with state persisted under `.wrangler/state` at the project root. No Cloudflare login, remote bucket or separate storage service is needed. Local data survives development server restarts and is separate from production data. Preview uses the same local state directory.
+Configure these values in `config.yml`:
+
+- `baseUrl`: the deployed frontend URL, including its repository path for GitHub Pages.
+- `repository`: the public GitHub repository containing availability, initially `nodejs/carpe-diem`.
+- `dataBranch`: the data branch, initially `data`.
+- `recurringDay` and `groups`: the meeting weekday and roster.
+
+Open the local URL printed by Vite, normally `http://localhost:5173`, using a login link. Local development reads the same GitHub data as production. Missing availability files start with UTC and 24 unanswered preferences.
 
 ## Sign in
 
-Generate a magic link for a username configured in `config.yml`:
-
 ```sh
-pnpm run login
-pnpm run login ShogunPanda
-pnpm run login --open ShogunPanda
+pnpm login
+pnpm login ShogunPanda
+pnpm login --open ShogunPanda
+pnpm login --base-url localhost:5173 ShogunPanda
+pnpm login --base-url http://localhost:4173 ShogunPanda
+pnpm login --base-url https://nodejs.github.io/carpe-diem/ ShogunPanda
+pnpm login --expires-in 7d ShogunPanda
 ```
 
-Without arguments, the CLI asks for the base URL, username and whether to open the link in your browser. Press Enter to accept the default URL; opening the browser defaults to no. Interactive mode requires a terminal. Supplying a username keeps the command non-interactive.
+Without arguments, the CLI asks for the base URL, username and whether to open the link. Supplying a username makes it non-interactive. The default URL is `http://localhost:5173`; with `NODE_ENV=production` it comes from `baseUrl`. `--base-url` also accepts a hostname with an optional port: the CLI uses HTTP for loopback hosts and HTTPS elsewhere. Full URLs remain supported for deployments under a repository path. Non-local URLs must use HTTPS.
 
-By default, links target `http://localhost:5173`. To use another dev port, the preview server, or a deployed Worker, specify its origin:
+Invites expire after 30 days by default. `--expires-in` accepts a duration such as `7d` or `24h`. Each JWT carries the member ID and is signed with ES256. The CLI verifies that its private key matches the configured public key before printing a link.
 
-```sh
-pnpm run login --base-url http://localhost:4173 ShogunPanda
-pnpm run login --base-url https://carpe-diem.example.com ShogunPanda
+The token is carried in the URL fragment, removed on arrival, and kept in the tab's session storage. The browser verifies the algorithm, signature, issuer, audience, expiration and roster membership. Logging out removes the token. Closing the tab ends that browser session; the original link can be reused until expiry.
+
+Invites select the member in the UI. They do not authorize GitHub writes or make public data private. GitHub authenticates commits with the contributor's own account. Anyone holding the signing key can issue invites for any member; anyone holding a login link can use that invite. JWTs are never included in availability files or GitHub editor URLs.
+
+## Availability
+
+Create the `data` branch on GitHub before publishing the first response. Members need write access and permission to commit directly to that branch. Keep code branch protections separate. The application does not create branches or publish commits automatically.
+
+Each member owns `availability/<username>.yaml`, for example `availability/ShogunPanda.yaml`:
+
+```yaml
+version: 1
+zone: Europe/Rome
+updatedAt: "2026-12-09T14:30:00.000Z"
+hours: [0, 0, 0, 0, 0, 0, 3, 4, 5, 7, 7, 6, 0, 1, 5, 6, 7, 7, 4, 3, 2, 2, 2, 2]
 ```
 
-With `NODE_ENV=production`, the default origin comes from `baseUrl` in `config.yml`. Non-local origins must use HTTPS. The CLI only generates and optionally opens a link; it does not send email or call a server.
+`hours` contains exactly 24 integers in local-hour order:
 
-Magic links expire after 10 minutes and establish a 24-hour session using a Secure, HttpOnly, SameSite=Lax cookie. Use `localhost` for local browser development because the cookie is always Secure. Links can be reused until they expire; keep them private.
+- `0`: no response.
+- `1`: uncertain.
+- `2` through `7`: scores `0` through `5`, from impossible to perfect.
 
-## Build and preview
+The UI displays the original scores. Scoring subtracts 2 from values of 2 or greater; unanswered and uncertain values contribute nothing. A value of 2 counts as unavailable.
+
+YAML is parsed with `yaml` and validated before use. Version 1 requires a supported time zone, a UTC ISO timestamp with milliseconds, and the 24 integer preferences. Identity is implicit in the filename and resolved against the roster. Public availability and the roster are readable without an invite.
+
+Edits are kept as a local browser draft. To publish:
+
+1. Select **Publish on GitHub** beside the heading in **My availability**.
+2. Select **Open GitHub** in the dialog, confirm the YAML and commit directly to `data`.
+3. Return to Carpe Diem and select **Reload from GitHub**.
+
+The editor URL pre-fills new files using `filename` and `value`. Existing-file updates use GitHub's edit URL with `value`; pre-filling that route is not guaranteed. The dialog offers **Copy YAML** and an expandable **Show YAML** fallback: replace the existing contents before committing. GitHub supplies the default commit message.
+
+Opening GitHub does not mark a draft as published. Reloading confirms matching data and clears the local draft. GitHub's raw-content cache may delay updates by a few minutes. Missing files are treated as unanswered; other network errors and malformed files are reported.
+
+Files for separate members avoid most conflicts. Concurrent updates to the same file can still conflict. GitHub write permissions do not enforce ownership of individual files; editing only your own is a convention.
+
+## Build and hosting
 
 ```sh
 pnpm build
 pnpm preview
 ```
 
-The build type-checks the UI, CLI and Worker. It writes public assets to `src/client/dist/client` and the Worker bundle and generated Wrangler configuration to `src/client/dist/worker`.
-Preview serves that build locally in the Workers runtime. Both development and preview support direct navigation to `/me` through the SPA fallback.
+The build type-checks the UI and CLI and writes static assets to `src/client/dist`. Publish that directory on GitHub Pages or any static host. There are no production secrets or server processes.
 
-## API and storage
+Assets use relative paths and navigation uses hash routes (`#/` and `#/me`), so repository subpaths work without a server-side SPA fallback. Rebuild and redeploy after changing the roster or public key.
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /login?token=…` | Exchange a magic link for a session cookie and redirect to `/`. |
-| `POST /logout` | Clear the session cookie. |
-| `GET /config` | Return the current member, groups, recurring weekday and all members' availability. |
-| `POST /availability` | Save the current member's time zone and 24 hourly preferences. |
-
-All endpoints except login require a session. Availability accepts integer votes from 0 to 5, `null` or `"?"`, and a valid time zone. JSON request bodies are limited to 8 KiB. API responses are never cached.
-
-Availability is stored as a single `availability.json` object in a private R2 bucket, keyed by stable member IDs from the roster, such as `email:member@example.com`. A missing object or member gives that member UTC and 24 unset preferences. The first save creates the object automatically. The roster is bundled only into the Worker; neither it nor the R2 object is served as a public file.
-
-`src/server/storage.ts` isolates `readAvailability(bucket)` and `writeAvailability(bucket, memberId, value)`. Reading `/config` fetches the JSON once for the whole roster. Each save reads the latest object, changes only the authenticated member and writes conditionally against its ETag. If another save wins, it re-reads and retries, up to five attempts. Initial creation is conditional too, so simultaneous first saves cannot overwrite one another.
-
-The `AVAILABILITY_BUCKET` binding in `wrangler.jsonc` connects the Worker to the bucket without storage API keys in the application. In production, writes persist across Worker restarts and deployments.
-
-## Deploy
-
-Authenticate with Cloudflare through an existing Wrangler session or the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` environment variables. Then create the private production bucket once:
-
-```sh
-pnpm run deploy:bucket
-```
-
-Then configure the secret and deploy:
-
-```sh
-pnpm run deploy:secret
-pnpm run deploy
-```
-
-Set the deployed secret to the same value used by the CLI. The local `.env` file does not provision production secrets.
-
-Keep the bucket name in `wrangler.jsonc` in sync if you choose a different production name. Keep the bucket private; the Worker accesses it through the binding. Deploying does not upload the emulator's local data to production.
-
-`pnpm run deploy` runs the build before publishing and explicitly selects `src/client/dist/worker/wrangler.json`, the generated deployment configuration. CI can authenticate using the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` environment variables instead of an interactive login.
-
-`wrangler.jsonc` defines the Worker entrypoint, runtime compatibility date and SPA fallback. API paths run the Worker before asset handling so that authentication failures cannot fall through to the SPA. The Cloudflare Vite plugin determines the assets directory; it should not be hard-coded in that file.
-
-The local `.env` file and Cloudflare state are ignored by Git. Never put secrets in `VITE_*` variables, which are exposed to the browser.
+Old HS256 links are incompatible and must be regenerated. Existing R2 data is not imported automatically. If migrating it manually, convert `null` to `0`, `"?"` to `1`, and numeric scores to `score + 2`, then create one version-1 YAML file per member.
