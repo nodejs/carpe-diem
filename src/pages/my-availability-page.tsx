@@ -1,8 +1,8 @@
 import Select from '#ui/Common/Select'
 import type { ReactNode } from 'react'
-import type { Member, Vote } from '../../shared/models.ts'
-import { controls, grid, rating, subheading } from './styling.tsx'
-import { TimeZonePicker } from './timezone-picker.tsx'
+import type { Member, Vote } from '../lib/models.ts'
+import { controls, grid, rating, subheading } from '../components/styling.tsx'
+import { TimeZonePicker } from '../components/timezone-picker.tsx'
 
 const labels = ['Impossible', 'Bad', 'Inconvenient', 'Tolerable', 'Good', 'Perfect']
 const votes = [

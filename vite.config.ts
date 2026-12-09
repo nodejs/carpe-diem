@@ -1,5 +1,4 @@
 import tailwindcss from '@tailwindcss/vite'
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 // Resolve the kit's directory imports to explicit JS files in both dev and production.
@@ -14,11 +13,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   server: {
-    allowedHosts: ['.plt.local'],
-    fs: {
-      // Shared modules and the roster live outside the client root.
-      allow: [fileURLToPath(new URL('../..', import.meta.url))]
-    }
+    allowedHosts: ['.plt.local']
   },
   resolve: { alias: uiAliases },
   plugins: [tailwindcss()],

@@ -5,8 +5,8 @@ import { stdin, stdout } from 'node:process'
 import { parseArgs } from 'node:util'
 import open from 'open'
 import { importPKCS8, SignJWT } from 'jose'
-import { readConfig } from './configuration.ts'
-import { tokenAudience, tokenIssuer, verifyToken } from './token.ts'
+import { readConfig } from '../lib/configuration.ts'
+import { tokenAudience, tokenIssuer, verifyToken } from '../lib/token.ts'
 
 try {
   const args = process.argv.slice(2)
@@ -24,7 +24,7 @@ try {
     throw new Error('Usage: pnpm run login [--open] [--base-url <url>] [--expires-in <duration>] <username>')
   }
 
-  const config = readConfig(await readFile(new URL('../../config.yml', import.meta.url), 'utf8'))
+  const config = readConfig(await readFile(new URL('../../config/config.yml', import.meta.url), 'utf8'))
   let baseUrl = values['base-url'] ?? (process.env.NODE_ENV === 'production' ? config.baseUrl : 'http://localhost:5173')
   let shouldOpen = values.open ?? false
 
@@ -82,7 +82,7 @@ try {
     .sign(key)
 
   // Catch mismatched shared keys before handing out unusable links.
-  await verifyToken(token, await readFile(new URL('./public-key.pem', import.meta.url), 'utf8'))
+  await verifyToken(token, await readFile(new URL('../../config/public-key.pem', import.meta.url), 'utf8'))
   if (!url.pathname.endsWith('/')) {
     url.pathname += '/'
   }

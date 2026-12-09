@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { Group, Member } from '../../shared/models.ts'
-import { scoreDay, weekdays } from '../../shared/models.ts'
-import { PreferenceDetails } from './preference-details.tsx'
-import { controls, field, heading, table, tableFrame } from './styling.tsx'
-import { TimeZonePicker } from './timezone-picker.tsx'
+import type { Group, Member } from '../lib/models.ts'
+import { scoreDay, weekdays } from '../lib/models.ts'
+import { PreferenceDetails } from '../components/preference-details.tsx'
+import { controls, field, heading, table, tableFrame } from '../components/styling.tsx'
+import { TimeZonePicker } from '../components/timezone-picker.tsx'
 
 interface GroupPlannerProps {
   defaultZone: string

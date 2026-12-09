@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
 import BaseButton from '#ui/Common/BaseButton'
 import { Content, Description, Modal, Title } from '#ui/Common/Modal'
-import type { Member } from '../../shared/models.ts'
-import { availabilityPath, config, githubEditorUrl } from './data.ts'
+import type { Member } from '../lib/models.ts'
+import { availabilityPath, config, githubEditorUrl } from '../lib/github.ts'
 
 interface PublishAvailabilityProps {
   member: Member

@@ -1,35 +1,22 @@
 import { Activity, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import BaseButton from '#ui/Common/BaseButton'
-import { readAvailability, writeAvailability } from '../../shared/availability.ts'
-import type { Member, PlannerConfig } from '../../shared/models.ts'
-import { authenticate, clearAuthentication } from './auth.ts'
-import { config, loadMembers } from './data.ts'
-import { GroupPlannerPage } from './group-planner-page.tsx'
-import { MyAvailabilityPage } from './my-availability-page.tsx'
-import { Navbar } from './navbar.tsx'
-import { PublishAvailability } from './publish-availability.tsx'
-import '../public/style.css'
+import { readAvailability, writeAvailability } from './lib/availability.ts'
+import type { Member, PlannerConfig } from './lib/models.ts'
+import { authenticate, clearAuthentication } from './lib/auth.ts'
+import { config, loadMembers } from './lib/github.ts'
+import { GroupPlannerPage } from './pages/group-planner-page.tsx'
+import { MyAvailabilityPage } from './pages/my-availability-page.tsx'
+import { Navbar } from './components/navbar.tsx'
+import { PublishAvailability } from './components/publish-availability.tsx'
+import { SignedOutPage } from './pages/signed-out-page.tsx'
+import './style.css'
 
 const root = createRoot(document.getElementById('app')!)
 
 function signOut () {
   clearAuthentication()
-  const command = `pnpm login --open --base-url ${window.location.host} <username>`
-  root.render(
-    <main className="@container mx-auto w-full max-w-[66rem] px-4 py-6">
-      <strong className="text-2xl text-(--color-brand-700)">Carpe Diem</strong>
-      <h2 className="mt-6 text-2xl font-semibold">You’re signed out</h2>
-      <p>From your local Carpe Diem checkout, generate and open a login link:</p>
-      <pre className="my-4 overflow-x-auto rounded-lg bg-neutral-100 p-4">
-        <code>{command}</code>
-      </pre>
-      <p>
-        Replace <code>{'<username>'}</code> with your username from <code>config.yml</code>. The CLI reads the private
-        signing key from <code>JWT_PRIVATE_KEY</code> in your local <code>.env</code>.
-      </p>
-    </main>
-  )
+  root.render(<SignedOutPage />)
 }
 
 function App ({ recurringDay, members: initialMembers, groups, currentMemberId }: PlannerConfig) {

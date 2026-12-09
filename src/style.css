@@ -3,7 +3,7 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import '@node-core/ui-components/styles/index.css';
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
-@source '../src/**/*.tsx';
+@source './**/*.tsx';
 
 /* nodejs.org supplies these font bindings through Next.js. */
 :root {

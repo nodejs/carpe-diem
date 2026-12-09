@@ -5,19 +5,14 @@
   "engines": {
     "node": ">=22.19.0"
   },
-  "files": [
-    "src/shared",
-    "src/client",
-    "config.yml"
-  ],
   "scripts": {
-    "dev": "vite src/client",
-    "preview": "vite preview src/client",
-    "build": "tsc --noEmit && vite build src/client",
-    "keys": "node --env-file-if-exists=.env src/shared/generate-keys.ts",
-    "login": "node --env-file-if-exists=.env src/shared/login-link.ts",
+    "dev": "vite",
+    "preview": "vite preview",
+    "build": "tsc --noEmit && vite build",
+    "keys": "node --env-file-if-exists=.env src/cli/generate-keys.ts",
+    "login": "node --env-file-if-exists=.env src/cli/login-link.ts",
     "format": "prettier -w src",
-    "lint": "eslint --cache --ext .ts,.tsx src"
+    "lint": "eslint --cache --ext .ts,.tsx src vite.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/open-sans": "^5.3.0",

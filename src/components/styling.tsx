@@ -1,4 +1,4 @@
-import type { Vote } from '../../shared/models.ts'
+import type { Vote } from '../lib/models.ts'
 
 // Tailwind exports
 export const heading = 'mt-6 mb-3 text-2xl font-semibold'

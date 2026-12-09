@@ -1,5 +1,5 @@
 # Meeting dates are identified in UTC, as in the TSC worksheet.
-baseUrl: https://foo.bar
+baseUrl: https://nodejs.github.io/carpe-diem/
 repository: nodejs/carpe-diem
 dataBranch: data
 recurringDay: Wednesday

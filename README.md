@@ -12,11 +12,11 @@ pnpm keys
 pnpm dev
 ```
 
-`pnpm keys` generates an ES256 pair once. It appends `JWT_PRIVATE_KEY` to the root `.env` and writes the public key to `src/shared/public-key.pem`. It refuses to overwrite an existing pair. Commit only the public key; share the private key privately with organizers who need to generate invites. An organizer receiving an existing private key should put it in `.env`, not generate another pair.
+`pnpm keys` generates an ES256 pair once. It appends `JWT_PRIVATE_KEY` to the root `.env` and writes the public key to `config/public-key.pem`. It refuses to overwrite an existing pair. Commit only the public key; share the private key privately with organizers who need to generate invites. An organizer receiving an existing private key should put it in `.env`, not generate another pair.
 
 The CLI loads the root `.env` automatically. The private key is a quoted PEM string with escaped newlines. Never put it in `VITE_*` variables. The old `JWT_SECRET_KEY` is no longer used.
 
-Configure these values in `config.yml`:
+Configure these values in `config/config.yml`:
 
 - `baseUrl`: the deployed frontend URL, including its repository path for GitHub Pages.
 - `repository`: the public GitHub repository containing availability, initially `nodejs/carpe-diem`.
@@ -87,8 +87,18 @@ pnpm build
 pnpm preview
 ```
 
-The build type-checks the UI and CLI and writes static assets to `src/client/dist`. Publish that directory on GitHub Pages or any static host. There are no production secrets or server processes.
+Source files are grouped into `src/pages/`, `src/components/`, `src/lib/` and `src/cli/`, with `src/app.tsx` as the entry point and a single root `package.json`. The build type-checks the application and Vite configuration and writes static assets to `dist/`. Publish that directory on GitHub Pages or any static host. There are no production secrets or server processes.
 
 Assets use relative paths and navigation uses hash routes (`#/` and `#/me`), so repository subpaths work without a server-side SPA fallback. Rebuild and redeploy after changing the roster or public key.
+
+The signed-out page offers **Copy command**. At the site root it uses the hostname and optional port; under a subpath it includes the origin and pathname, without the query or fragment. This preserves `/carpe-diem/` in GitHub Pages login links.
+
+### GitHub Pages
+
+In the repository's **Settings → Pages → Build and deployment**, select **GitHub Actions** as the source.
+
+The workflow in `.github/workflows/pages.yml` installs Node.js and pnpm, runs lint and the build, then uploads `dist/` and deploys it to the `github-pages` environment. It runs on pushes to `main` and can be dispatched manually from the Actions tab. Only runs on `main` deploy. Pushes to `data` do not rebuild the site.
+
+The production URL in `config/config.yml` is `https://nodejs.github.io/carpe-diem/`. The public key must be included in the repository; the workflow needs neither `.env` nor `JWT_PRIVATE_KEY`. The repository does not track a lockfile, so CI installs dependencies with `--no-frozen-lockfile`.
 
 Old HS256 links are incompatible and must be regenerated. Existing R2 data is not imported automatically. If migrating it manually, convert `null` to `0`, `"?"` to `1`, and numeric scores to `score + 2`, then create one version-1 YAML file per member.

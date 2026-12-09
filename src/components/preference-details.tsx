@@ -1,4 +1,4 @@
-import type { Group, Member, scoreDay } from '../../shared/models.ts'
+import type { Group, Member, scoreDay } from '../lib/models.ts'
 import { heading, rating, subheading, table, tableFrame } from './styling.tsx'
 
 interface PreferenceDetailsProps {
