@@ -6,7 +6,7 @@ export function SignedOutPage () {
   const [error, setError] = useState('')
   const { host, origin, pathname } = window.location
   const baseUrl = pathname === '/' ? host : `${origin}${pathname}`
-  const command = `pnpm login --open --base-url ${baseUrl} <username>`
+  const command = `npm run login -- --open --base-url ${baseUrl} `
 
   async function copy () {
     setCopied(false)
@@ -25,12 +25,15 @@ export function SignedOutPage () {
       <h2 className="mt-6 text-2xl font-semibold">You’re signed out</h2>
       <p>From your local Carpe Diem checkout, generate and open a login link:</p>
       <pre className="my-4 overflow-x-auto rounded-lg bg-neutral-100 p-4">
-        <code>{command}</code>
+        <code>
+          {command}
+          {'<username>'}
+        </code>
       </pre>
       <BaseButton kind="primary" onClick={copy}>
         Copy command
       </BaseButton>
-      {copied && <p role="status">Command copied.</p>}
+      {copied && <p role="status">Command copied. Append your username before running it.</p>}
       {error && <p role="alert">{error}</p>}
       <p>
         Replace <code>{'<username>'}</code> with your username from <code>config/config.yml</code>. The CLI reads the

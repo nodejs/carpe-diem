@@ -4,15 +4,15 @@ Carpe Diem is a static React meeting planner built with Vite. It reads one YAML 
 
 ## Development
 
-Use Node.js 22.19 or newer and pnpm.
+Use Node.js 22.19 or newer and npm.
 
 ```sh
-pnpm install
-pnpm keys
-pnpm dev
+npm install
+npm run keys
+npm run dev
 ```
 
-`pnpm keys` generates an ES256 pair once. It appends `JWT_PRIVATE_KEY` to the root `.env` and writes the public key to `config/public-key.pem`. It refuses to overwrite an existing pair. Commit only the public key; share the private key privately with organizers who need to generate invites. An organizer receiving an existing private key should put it in `.env`, not generate another pair.
+`npm run keys` generates an ES256 pair once. It appends `JWT_PRIVATE_KEY` to the root `.env` and writes the public key to `config/public-key.pem`. It refuses to overwrite an existing pair. Commit only the public key; share the private key privately with organizers who need to generate invites. An organizer receiving an existing private key should put it in `.env`, not generate another pair.
 
 The CLI loads the root `.env` automatically. The private key is a quoted PEM string with escaped newlines. Never put it in `VITE_*` variables. The old `JWT_SECRET_KEY` is no longer used.
 
@@ -28,13 +28,13 @@ Open the local URL printed by Vite, normally `http://localhost:5173`, using a lo
 ## Sign in
 
 ```sh
-pnpm login
-pnpm login ShogunPanda
-pnpm login --open ShogunPanda
-pnpm login --base-url localhost:5173 ShogunPanda
-pnpm login --base-url http://localhost:4173 ShogunPanda
-pnpm login --base-url https://nodejs.github.io/carpe-diem/ ShogunPanda
-pnpm login --expires-in 7d ShogunPanda
+npm run login
+npm run login -- ShogunPanda
+npm run login -- --open ShogunPanda
+npm run login -- --base-url localhost:5173 ShogunPanda
+npm run login -- --base-url http://localhost:4173 ShogunPanda
+npm run login -- --base-url https://nodejs.github.io/carpe-diem/ ShogunPanda
+npm run login -- --expires-in 7d ShogunPanda
 ```
 
 Without arguments, the CLI asks for the base URL, username and whether to open the link. Supplying a username makes it non-interactive. The default URL is `http://localhost:5173`; with `NODE_ENV=production` it comes from `baseUrl`. `--base-url` also accepts a hostname with an optional port: the CLI uses HTTP for loopback hosts and HTTPS elsewhere. Full URLs remain supported for deployments under a repository path. Non-local URLs must use HTTPS.
@@ -83,15 +83,15 @@ Files for separate members avoid most conflicts. Concurrent updates to the same 
 ## Build and hosting
 
 ```sh
-pnpm build
-pnpm preview
+npm run build
+npm run preview
 ```
 
 Source files are grouped into `src/pages/`, `src/components/`, `src/lib/` and `src/cli/`, with `src/app.tsx` as the entry point and a single root `package.json`. The build type-checks the application and Vite configuration and writes static assets to `dist/`. Publish that directory on GitHub Pages or any static host. There are no production secrets or server processes.
 
 Assets use relative paths and navigation uses hash routes (`#/` and `#/me`), so repository subpaths work without a server-side SPA fallback. Rebuild and redeploy after changing the roster or public key.
 
-The signed-out page offers **Copy command**. At the site root it uses the hostname and optional port; under a subpath it includes the origin and pathname, without the query or fragment. This preserves `/carpe-diem/` in GitHub Pages login links.
+The signed-out page offers **Copy command**, which copies the command without the username placeholder; append your username before running it. At the site root it uses the hostname and optional port; under a subpath it includes the origin and pathname, without the query or fragment. This preserves `/carpe-diem/` in GitHub Pages login links.
 
 ### GitHub Pages
 
