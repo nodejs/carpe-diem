@@ -3,4 +3,3 @@
 .wrangler/
 node_modules/
 dist/
-lib/
